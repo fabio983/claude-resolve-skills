@@ -1,0 +1,138 @@
+---
+name: pacchetto-pubblicazione
+description: "Chiusura di un progetto DaVinci Resolve: render finale con il preset dell'utente via MCP, trascrizione WhisperX dell'export, SRT corretto per YouTube, SRT tradotto in inglese e capitoli in chat. Specchio di primo-taglio-aroll."
+---
+
+# Pacchetto di pubblicazione
+
+La skill chiude un progetto, così come `primo-taglio-aroll` lo apre.
+
+Cosa consegna:
+- l'export finale nella cartella di render del progetto;
+- l'SRT corretto per YouTube accanto all'export;
+- l'SRT in inglese, tradotto dall'italiano corretto (se la lingua del video è diversa, traduci dalla lingua del video; se l'utente non vuole la traduzione, salta il passo 5);
+- la proposta di capitoli **in chat**, pronta da copiare (nessun file).
+
+Descrizione, link e righe di sponsorizzazione li gestisce l'utente: non generarli.
+
+## Configurazione (prima esecuzione)
+
+Questa skill contiene dei segnaposto: nomi in maiuscolo tra doppie parentesi graffe, elencati nella colonna Valore della tabella qui sotto. Se nella colonna Valore c'è ancora qualche segnaposto, **prima di fare qualsiasi altra cosa**:
+1. chiedi all'utente tutti i valori mancanti in un solo messaggio, mostrando per ognuno la descrizione e l'esempio della tabella qui sotto;
+2. usa i valori ricevuti per questa esecuzione;
+3. aggiorna la skill sostituendo ogni segnaposto con il suo valore ovunque compaia (tabella compresa; un valore facoltativo lasciato vuoto diventa una stringa vuota) in questo file: se puoi scrivere nella cartella della skill fallo direttamente; altrimenti prepara la versione aggiornata della skill (una proposta di aggiornamento da salvare, oppure uno ZIP da reinstallare) e spiega all'utente in una riga come salvarla.
+
+Non chiedere di nuovo valori già impostati.
+
+| Chiave | Cosa è | Esempio | Valore |
+|---|---|---|---|
+| WHISPERX_BIN_DIR | Cartella che contiene gli eseguibili `whisperx` e `python` del venv | `C:\Tools\whisperx\.venv\Scripts` | `{{WHISPERX_BIN_DIR}}` |
+| MODULES_DIR | Cartella del computer dove tenere i moduli Python delle skill | `C:\Tools\whisperx` | `{{MODULES_DIR}}` |
+| LANGUAGE | Lingua del video (codice WhisperX) | `it` | `{{LANGUAGE}}` |
+| COMPUTE_TYPE | `float16` con GPU NVIDIA, `int8` se WhisperX gira su CPU | `float16` | `{{COMPUTE_TYPE}}` |
+| PROJECTS_ROOT | Cartella che contiene le cartelle dei progetti video, una per progetto Resolve | `D:\Progetti Video` | `{{PROJECTS_ROOT}}` |
+| RENDER_PRESET | Nome del preset di render di Resolve per l'export finale | `YouTube Export` | `{{RENDER_PRESET}}` |
+| RENDER_SUBFOLDER | Sottocartella del progetto in cui finisce l'export (vuoto se l'export va nella radice del progetto) | `Rendering` | `{{RENDER_SUBFOLDER}}` |
+| SCRIPT_SOURCE | Dove tieni gli script dei video | `Notion`, `Google Docs`, `incollato in chat` | `{{SCRIPT_SOURCE}}` |
+
+## Percorsi e convenzioni
+
+- Cartella progetto: `{{PROJECTS_ROOT}}\<nome progetto Resolve>`. Se non esiste, chiedi.
+- Export: `<progetto>\{{RENDER_SUBFOLDER}}\<nome timeline>.mp4`. Controlla nelle impostazioni del preset se crea già da solo la sottocartella: in quel caso come TargetDir passa la radice del progetto.
+- SRT: accanto all'export, `<nome timeline>.srt` e `<nome timeline>.en.srt`.
+- File di lavoro: `<progetto>\WhisperX\` (JSON di WhisperX, `correzioni.json`, `whisperx.log`). Niente file sparsi nella radice del progetto.
+- Script: `pubblicazione.py` in `{{MODULES_DIR}}`, da lanciare con il Python del venv (`{{WHISPERX_BIN_DIR}}\python`). Quando lo lanci da `subprocess` usa `PYTHONIOENCODING=utf-8` e decodifica a mano stdout e stderr. Modalità:
+  - `testo <json>`: segmenti `[mm:ss.s] testo` più la durata. È l'unica lettura completa da portare in contesto.
+  - `parole <json> <da_sec> <a_sec>`: parole con i tempi (`parola@sec`) in un intervallo. Serve per costruire le correzioni.
+  - `srt <json> <correzioni.json> <out.srt>`: SRT finale. Stampa il numero di sottotitoli, `non_trovate` e `max_line`.
+- Non leggere mai in contesto il JSON completo con i tempi per parola: è molto più pesante della modalità `testo`.
+
+**Controllo modulo.** Se `pubblicazione.py` non esiste in `{{MODULES_DIR}}`, copialo da `scripts/pubblicazione.py` di questa skill con `run_script_unsafe` (compresso zlib+base64) e verificalo con `compile()`.
+
+## All'avvio
+
+Chiedi in un solo messaggio, saltando quello che l'utente ha già detto:
+1. lo script del video (fonte: `{{SCRIPT_SOURCE}}`);
+2. indicazioni particolari per i capitoli (titoli, punti di inizio, sezione sponsor);
+3. se va rifatto il render o si parte da un export esistente.
+
+Verifica con `run_script` progetto e timeline correnti e dichiara su quale timeline lavori.
+
+## 1. Render
+
+Con `run_script`:
+- `project.LoadRenderPreset("{{RENDER_PRESET}}")`;
+- `SetRenderSettings({"SelectAllFrames": True, "TargetDir": <cartella>, "CustomName": <nome timeline>})`;
+- `AddRenderJob()` e poi `StartRendering([job_id], False)`.
+
+Prima di lanciare, se esiste già un file con lo stesso nome, chiedi se sovrascriverlo.
+
+Fai il polling con `GetRenderJobStatus` dentro chiamate da meno di 60 s. A fine render:
+- verifica che il file esista;
+- togli il job dalla coda con `DeleteRenderJob`, così non si accumulano job.
+
+## 2. Trascrizione
+
+`whisperx <export> --model large-v3 --language {{LANGUAGE}} --compute_type {{COMPUTE_TYPE}} --batch_size 16 --output_format json --output_dir <progetto>\WhisperX`
+
+Aggiungi:
+- `--hotwords` con i nomi di prodotti e brand presi dallo script;
+- `--initial_prompt` con una frase di contesto sul video.
+
+Lancia in background con `Popen` dall'MCP di Resolve (su Windows `creationflags=0x8|0x200`), con ffmpeg nel PATH del processo e il log in `WhisperX\whisperx.log`. Aspetta che il processo sia terminato: il JSON compare già prima della fine dell'allineamento.
+
+## 3. Correzioni
+
+Leggi la trascrizione con `testo` e confrontala con lo script. Ordine di priorità:
+1. **Errori di trascrizione evidenti**: nomi di brand e prodotti, maiuscole, parole doppie, frasi spezzate con la maiuscola nel mezzo.
+2. **Contesto tecnico**: le unità e i termini corretti per l'argomento (es. potenza di un UPS in VA, non W). Usa il buon senso dell'esperto, non solo l'audio.
+3. **Lo script** come riferimento quando l'audio è ambiguo o WhisperX ha perso delle parole. Ma a volte si improvvisa: dove il parlato si discosta dallo script in modo sensato, vale il parlato.
+
+L'obiettivo è un testo grammaticalmente pulito e fedele al parlato, nettamente migliore dei sottotitoli automatici di YouTube. Non serve la perfezione parola per parola.
+
+`correzioni.json` (in `WhisperX\`):
+```json
+{"fixes": [{"at": 146.89, "old": ["backup","UPS","Pro","da","900W"], "new": ["Back-UPS","Pro","da","900VA"]}],
+ "keep_case": ["Proxmox","TrueNAS"],
+ "no_break": ["Black Friday","10 gigabit","30 euro"]}
+```
+- `at`: inizio della prima parola, preso da `parole`, con tolleranza di 0,05 s. `old` deve coincidere esattamente con i token, punteggiatura compresa.
+- La punteggiatura si corregge con le fix (es. `"descrizione","e"` → `"descrizione.","E"`).
+- `keep_case`: nomi propri che non devono diventare minuscoli quando un segmento continua la frase precedente.
+- `no_break`: espressioni da non separare su righe o sottotitoli diversi (prodotti, prezzi, quantità con l'unità di misura).
+
+Lancia `srt` e verifica che `non_trovate` sia vuoto e che `max_line` sia al massimo 42. Lo script tiene al massimo 2 righe da 42 caratteri per sottotitolo e 7 s di durata, divide per frasi e poi in blocchi bilanciati preferendo le virgole.
+
+## 4. Capitoli (in chat)
+
+Proponi i capitoli in un blocco di codice pronto da copiare, sui cambi di argomento reali:
+- il primo a `00:00`, almeno 3 capitoli, ognuno di almeno 10 s (requisiti di YouTube);
+- timestamp: il secondo intero subito prima di 1 s dalla prima parola del capitolo, così il capitolo non taglia l'inizio della frase;
+- la sezione sponsorizzata parte dalla frase che la introduce e nel titolo va `(sponsor)`;
+- titoli brevi, nel tono dell'utente.
+
+Applica le indicazioni date all'avvio.
+
+## 5. Inglese
+
+Subito dopo l'SRT italiano. Traduci l'SRT già corretto, sottotitolo per sottotitolo:
+- stessi numeri e stessi tempi;
+- inglese naturale e colloquiale, nomi di brand invariati;
+- massimo 2 righe da 42 caratteri.
+
+Metodo:
+1. **Lettura compatta.** Leggi l'SRT con una riga per sottotitolo, `numero|riga1 / riga2`, senza i timecode.
+2. **Traduzione e scrittura.** Scrivi le traduzioni come lista in uno script `run_script_unsafe`. Lo script rilegge numeri e tempi dall'SRT originale, verifica che il numero di sottotitoli coincida, impagina ogni testo con `split_lines` importato da `pubblicazione.py` e restituisce le righe oltre i 42 caratteri.
+3. **Correzione.** Riformula solo i sottotitoli segnalati.
+
+Dove l'ordine delle parole in inglese non segue quello originale, ridistribuisci le parole tra sottotitoli vicini, restando nei loro tempi. Nomi di siti locali invariati, orari nel formato inglese (11:59 PM).
+
+Glossario dell'utente (termini già decisi, da aggiornare quando l'utente corregge una traduzione):
+- (vuoto)
+
+## Resoconto finale
+
+Poche righe:
+- i file creati;
+- i capitoli;
+- le correzioni dubbie con il timecode: dove hai scelto lo script o il contesto invece dell'audio, e dove l'audio resta ambiguo.

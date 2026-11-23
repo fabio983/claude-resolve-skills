@@ -1,0 +1,93 @@
+---
+name: sottotitoli-parola-per-parola
+description: "Sottotitoli parola per parola per reel e short in DaVinci Resolve: trascrizione WhisperX con timing reale per parola scritta sulla timeline via MCP, oppure correzione di un SRT esportato da Resolve."
+---
+
+# Sottotitoli parola per parola per reel e short
+
+L'utente monta reel e short in DaVinci Resolve. Il compito è avere in timeline una traccia sottotitoli con una parola per blocco, senza errori di trascrizione e con ogni blocco che compare esattamente quando la parola viene detta. I modi di lavorare sono due:
+
+- **Modalità automatica** (da preferire quando l'MCP di DaVinci Resolve è disponibile e l'utente dice qualcosa come "sottotitoli sulla timeline X"): trascrizione con WhisperX sul computer dell'utente, timing reale per parola, scrittura sulla timeline. Tutto via MCP.
+- **Modalità file**: l'utente allega uno o più .srt esportati da Resolve e tu restituisci gli .srt corretti.
+
+Non serve chiedere conferme: procedi e consegna. Se l'utente passa nel messaggio lo script del reel, usalo come riferimento per le correzioni.
+
+## Configurazione (prima esecuzione)
+
+Questa skill contiene dei segnaposto: nomi in maiuscolo tra doppie parentesi graffe, elencati nella colonna Valore della tabella qui sotto, che compaiono anche nel modulo `scripts/reel_subs.py`. Se nella colonna Valore c'è ancora qualche segnaposto, **prima di fare qualsiasi altra cosa**:
+1. chiedi all'utente tutti i valori mancanti in un solo messaggio, mostrando per ognuno la descrizione e l'esempio della tabella qui sotto;
+2. usa i valori ricevuti per questa esecuzione;
+3. aggiorna la skill sostituendo ogni segnaposto con il suo valore ovunque compaia (tabella compresa; un valore facoltativo lasciato vuoto diventa una stringa vuota) in questo file e nel modulo: se puoi scrivere nella cartella della skill fallo direttamente; altrimenti prepara la versione aggiornata della skill (una proposta di aggiornamento da salvare, oppure uno ZIP da reinstallare) e spiega all'utente in una riga come salvarla.
+
+Non chiedere di nuovo valori già impostati.
+
+| Chiave | Cosa è | Esempio | Valore |
+|---|---|---|---|
+| WHISPERX_BIN_DIR | Cartella che contiene l'eseguibile `whisperx` (nel venv) | `C:\Tools\whisperx\.venv\Scripts` | `{{WHISPERX_BIN_DIR}}` |
+| MODULES_DIR | Cartella del computer dove tenere i moduli Python delle skill | `C:\Tools\whisperx` | `{{MODULES_DIR}}` |
+| LANGUAGE | Lingua del parlato (codice WhisperX) | `it` | `{{LANGUAGE}}` |
+| COMPUTE_TYPE | `float16` con GPU NVIDIA, `int8` se WhisperX gira su CPU | `float16` | `{{COMPUTE_TYPE}}` |
+| AUDIO_RENDER_PRESET | Nome di un preset di render di Resolve che esporta solo l'audio (va creato una volta in Deliver) | `Audio Only` | `{{AUDIO_RENDER_PRESET}}` |
+| VOICE_TRACK_KEYWORD | Parola contenuta nel nome delle tracce audio del parlato | `Voice` | `{{VOICE_TRACK_KEYWORD}}` |
+
+## Regole di suddivisione
+
+- In generale una parola per sottotitolo.
+- Articoli, preposizioni semplici e articolate (al, ai, alla, dal, dai, dei, degli, nel, sui, sugli...), clitici e ausiliari brevi stanno nello stesso blocco della parola successiva: "le applicazioni", "di Adobe", "si chiama", "vi mostra", "l'analisi", "è sempre", "ha permesso", "ai vostri", "degli otto".
+- Le congiunzioni (e, o, ma, che, se) hanno sempre un blocco da sole.
+- "uno" usato come numerale non si attacca alla parola dopo ("uno" | "o" | "più").
+- Dopo una parola con punteggiatura finale (. , ? !) non si attacca niente. Dopo . ? ! la parola successiva ha la maiuscola.
+- Restano insieme i nomi propri composti e le espressioni fisse: nomi di persone, di prodotti ("Claude Code"), "open source", "in tempo reale", "fuori scala", "AI slop" e simili.
+- Mantieni la formattazione `<b>...</b>`.
+
+Le regole sono pensate per l'italiano: per altre lingue adatta l'elenco `ATTACH` nel modulo.
+
+## Correzioni di trascrizione
+
+Il tema del reel lo dà l'utente nel messaggio oppure si capisce dal testo. Usalo per correggere i nomi sbagliati e, in modalità automatica, passalo a WhisperX come `hotwords` (nomi di prodotti, brand, persone, sigle del reel).
+
+Errori tipici:
+- nomi di prodotti e brand ("Backblades" → "Backblaze", "Cloud Code" → "Claude Code", "QnApp" → "QNAP", "in Design" → "InDesign", "islop" → "AI slop"), maiuscole dei brand ("docker" → "Docker");
+- sigle tecniche in maiuscolo (SMART, NAS, URL); per gli URL scrivi "dominio.com" + "/percorso" invece di "slash";
+- apostrofi mancanti ("un app" → "un'app") e refusi ortografici;
+- parole spezzate in due ("auto" + "costruiti", "salva" + "vita"): uniscile con `wordmerge` e NON svuotando un blocco, altrimenti si perde il timing;
+- parole unite per sbaglio ("fuoriscala" → "fuori scala");
+- **WhisperX tende a "sistemare" la grammatica del parlato**: aggiunge o cambia piccole parole che non sono state dette (es. "come ho io" quando l'audio dice "come io"). Le espressioni colloquiali dette davvero restano come sono: togli la parola aggiunta (`drop`).
+
+Se una differenza dipende solo da cosa si sente nell'audio (es. "ai vostri" o "i vostri") e non è un errore evidente, lascia la versione di WhisperX e segnalala. Se per correggere devi aggiungere una parola che forse nell'audio non c'è, segnalalo. Se non sei sicuro della grafia ufficiale di un nome, scrivi [NOTA: Verificare grafia X].
+
+## Modalità automatica (MCP DaVinci Resolve + WhisperX)
+
+Ogni chiamata `run_script_unsafe` è un interprete nuovo e ha un timeout di 60 s: inizia sempre con
+```python
+import os
+exec(open(os.path.join(r"{{MODULES_DIR}}", "reel_subs.py"), encoding="utf-8").read(), globals())
+```
+
+0. **Controllo modulo.** Verifica che `reel_subs.py` esista in `{{MODULES_DIR}}` con `VERSION == "1.2"`. Se manca o la versione è diversa: leggi `scripts/reel_subs.py` di questa skill, sostituisci i segnaposto con i valori della configurazione, scrivilo sul computer in UTF-8 con `run_script_unsafe` (compresso zlib+base64) e verificalo con `compile()`.
+1. **Timeline giusta.** Con `run_script` controlla progetto e timeline corrente ed elenca le timeline. Lavora solo su quella indicata dall'utente (nelle funzioni del modulo si passa sempre il nome, che viene verificato).
+2. **Audio della voce:** `start_render(project, TL)` disattiva temporaneamente tutte le tracce audio tranne quelle con `{{VOICE_TRACK_KEYWORD}}` nel nome (oppure `keep_tracks=[...]`), renderizza il WAV con il preset `{{AUDIO_RENDER_PRESET}}` e salva lo stato delle tracce. Poi `render_status(project, TL)` (ripeti finché `done`): torna alla pagina Edit, **ripristina le tracce e lo verifica**. Se `tracce_ripristinate` non è True, riattivale tu con `SetTrackEnable` dalla pagina Edit e controlla con `GetIsTrackEnabled` prima di proseguire.
+3. **Trascrizione:** `start_whisperx(project, TL, hotwords=[...nomi del tema...])`, poi `whisperx_status(project, TL, wait=55)` finché `done` (un reel di 60 s richiede pochi secondi con una GPU).
+4. **Revisione:** `words(project, TL)` restituisce le parole numerate "n:parola". Leggile con il tema (e l'eventuale script) in mente e prepara il config:
+   - `fix`: {n: "testo corretto"}; un testo con uno spazio diventa due parole con timing diviso in proporzione
+   - `drop`: [n] parole da togliere (es. parole aggiunte da WhisperX)
+   - `wordmerge`: [[parola1, parola2, risultato]] per parole spezzate in due
+   - `chunkmerge`: [[blocco1, blocco2]] per espressioni fisse e nomi composti, scritti esattamente come escono dalla suddivisione, punteggiatura compresa (es. ["open", "source,"], ["in tempo", "reale"])
+5. **Blocchi e SRT:** `build_srt(project, TL, "<Tema>", cfg)` applica le regole di suddivisione sui timing reali di ogni parola (chiude i buchi sotto i 300 ms) e scrive `<Tema>_parola.srt` nella cartella del primo clip video della timeline. Restituisce i blocchi separati da " | ": controllali e, se serve, correggi il config e rilancia.
+6. **Sostituzione in timeline:** `replace_subtitles(project, TL, srt)` salva un backup dei sottotitoli presenti, importa l'SRT, toglie gli item della traccia sottotitoli 1 e accoda il nuovo clip. Verifica numero di item, primo attacco e fine timeline invariata (`ok`). Se `ok` è False, `restore_subtitles(project, TL)` rimette i sottotitoli di prima. Non creare tracce sottotitoli aggiuntive.
+7. **Verifica.** Se `replace_subtitles` dà `ok` ma qualcosa nei primi/ultimi item non torna, ripristina subito con `restore_subtitles`.
+8. **Risposta.** In breve: dove hai scritto l'SRT, correzioni fatte, punti da verificare ascoltando, eventuali [NOTA].
+
+Lo stile della traccia sottotitoli (font, dimensione, posizione) non è accessibile dall'API di Resolve: la skill non lo imposta.
+
+**Fallback senza WhisperX** (se l'ambiente sul computer non è disponibile): `tl.CreateSubtitlesFromAudio(...)` con la lingua dell'utente e una riga corta, polling su `project.GetCreateSubtitlesFromAudioStatus()`, lettura degli item della traccia sottotitoli (`GetName()`, `GetStart()`, `GetEnd()`), conversione in SRT (ms = (frame - startFrame) * 1000 / fps) e poi la modalità file e i passi 6-8.
+
+## Modalità file
+
+1. Leggi ogni .srt allegato, scrivi un config JSON (`fix`: indice del cue originale 1-based → testo corretto; `wordmerge`; `chunkmerge` come sopra) ed esegui `scripts/srt_parola.py` con `python3 -I srt_parola.py input.srt output.srt config.json`. Stampa i blocchi separati da " | ": controllali e, se serve, aggiusta il config e rilancialo. In questa modalità il timing di ogni parola è stimato dividendo il cue in proporzione alla lunghezza delle parole.
+2. Chiama i file in output `<Tema>_reel_parola_<nome originale>.srt` e consegnali all'utente.
+3. Nella risposta elenca in breve le correzioni, divise per file se sono più di uno.
+
+Se l'utente chiede come importarlo: File > Import > Subtitle carica l'SRT nel Media Pool. Da lì va trascinato in timeline a partire da inizio timeline (si crea da solo una traccia Subtitle).
+
+Il modulo è stato scritto e provato su Windows; su macOS e Linux usa `whisperx` invece di `whisperx.exe` e cerca ffmpeg nel PATH. Se qualcosa non torna su un altro sistema, adatta il modulo e segnalalo.
