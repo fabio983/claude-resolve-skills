@@ -16,6 +16,7 @@ Nessuna di queste skill monta un video al posto vostro. Si occupano delle parti 
 - **Sono tarate sul mio flusso di lavoro.** Funzionano, ma vanno adattate al vostro: nomi dei preset, cartelle, lingua, stile. Alla prima esecuzione è Claude stesso a chiedervi i vostri valori (vedi [Il primo avvio](#il-primo-avvio)).
 - **Le ho scritte e provate solo con Claude**, su Windows con una GPU NVIDIA. Le skill sono uno standard aperto e in teoria si possono usare anche con altri assistenti, ma io non uso altri chatbot e quindi non posso dirvi come installarle o farle funzionare su ChatGPT o simili.
 - **Su macOS e Linux** i moduli Python dovrebbero funzionare con piccoli adattamenti, ma non li ho provati. Se qualcosa non va, chiedete a Claude di adattarli alla vostra macchina.
+- **Numeri e prezzi nel parlato.** Il modello che dà a WhisperX il tempo di ogni parola conosce solo le lettere: una cifra come "455€" non ha un tempo suo e schiaccia le parole vicine. Le skill la scrivono in lettere ("quattrocentocinquantacinque euro") solo per calcolare i tempi, poi nei sottotitoli rimettono le cifre. Questa conversione per ora c'è solo per l'italiano: con altre lingue chiedete a Claude di aggiungerla nei moduli.
 - **Serve DaVinci Resolve Studio**, la versione a pagamento: il server MCP che permette a Claude di controllare Resolve non è disponibile nella versione gratuita.
 
 ## Cosa vi serve
@@ -109,8 +110,8 @@ Per le grafiche animate più siete precisi, migliore è il risultato: descrivete
 ```
 skills/
   primo-taglio-aroll/            SKILL.md + scripts/primo_taglio.py
-  sottotitoli-parola-per-parola/ SKILL.md + scripts/reel_subs.py, scripts/srt_parola.py
-  pacchetto-pubblicazione/       SKILL.md + scripts/pubblicazione.py
+  sottotitoli-parola-per-parola/ SKILL.md + scripts/reel_subs.py, scripts/srt_parola.py, scripts/wx_align.py
+  pacchetto-pubblicazione/       SKILL.md + scripts/pubblicazione.py, scripts/wx_align.py
   grafici-animati-hyperframes/   SKILL.md + scripts/gen_barre_esempio.py, scripts/gen_reel_caps.py
 dist/                            uno ZIP per skill, pronto da caricare su Claude
 ```
