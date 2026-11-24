@@ -1,11 +1,14 @@
 # reel_subs.py - sottotitoli parola per parola per reel/short con WhisperX (via MCP run_script_unsafe)
 # Uso: exec(open(PATH, encoding="utf-8").read(), globals()) poi chiamare le funzioni con `project`.
 # I valori {{...}} vengono sostituiti dalla skill quando copia il modulo sul computer.
-VERSION = "1.2"
+# 1.3: trascrizione tramite wx_align.py (cifre allineate in lettere e poi ripristinate, segmenti estesi
+#      fino al successivo): niente piu' parole schiacciate vicino a prezzi e numeri.
+VERSION = "1.3"
 import os, re, json, glob, time, shutil, subprocess
 
 CFG = {
     "bin": r"{{WHISPERX_BIN_DIR}}",          # cartella che contiene l'eseguibile whisperx
+    "wx_align": os.path.join(r"{{MODULES_DIR}}", "wx_align.py"),
     "workroot": os.path.join(os.path.expanduser("~"), "Documents", "Sottotitoli Reel"),
     "model": "large-v3",
     "language": "{{LANGUAGE}}",
@@ -138,17 +141,21 @@ def render_status(project, tl_name, wait=50):
 
 # ---------------- step 2: WhisperX ----------------
 def start_whisperx(project, tl_name, hotwords=None, prompt=None):
-    """hotwords: elenco di nomi del tema (prodotti, brand, persone) da suggerire al modello."""
+    """hotwords: elenco di nomi del tema (prodotti, brand, persone) da suggerire al modello.
+    Trascrizione e allineamento passano da wx_align.py (cifre allineate correttamente)."""
     wd = _wd(project, tl_name); out = os.path.join(wd, "whisperx"); os.makedirs(out, exist_ok=True)
     jf = os.path.join(out, "voce.json")
     if os.path.exists(jf):
         os.remove(jf)
+    if not os.path.exists(CFG["wx_align"]):
+        raise RuntimeError("Manca " + CFG["wx_align"])
     ff = _ffmpeg(); envv = dict(os.environ)
     envv["PATH"] = (os.path.dirname(ff) + os.pathsep if ff else "") + CFG["bin"] + os.pathsep + envv.get("PATH", "")
     envv["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
-    cmd = [_whisperx_exe(), os.path.join(wd, "voce.wav"), "--model", CFG["model"],
-           "--language", CFG["language"], "--compute_type", CFG["compute_type"], "--batch_size", CFG["batch_size"],
-           "--output_format", "json", "--output_dir", out]
+    envv["PYTHONIOENCODING"] = "utf-8"
+    py = os.path.join(CFG["bin"], "python.exe" if WIN else "python")
+    cmd = [py, CFG["wx_align"], "run", os.path.join(wd, "voce.wav"), jf, "--model", CFG["model"],
+           "--language", CFG["language"], "--compute_type", CFG["compute_type"], "--batch_size", CFG["batch_size"]]
     if hotwords:
         cmd += ["--hotwords", ", ".join(hotwords)]
     if prompt:
@@ -165,7 +172,7 @@ def whisperx_status(project, tl_name, wait=50):
             try:
                 d = json.load(open(jf, encoding="utf-8"))
                 if any("start" in w for s in d.get("segments", []) for w in s.get("words", [])):
-                    return {"done": True}
+                    return {"done": True, "cifre_ripristinate": d.get("wx_align", {}).get("cifre_ripristinate")}
             except Exception:
                 pass
         log = open(os.path.join(out, "run.log"), encoding="utf-8", errors="replace").read()

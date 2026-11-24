@@ -40,14 +40,14 @@ Non chiedere di nuovo valori già impostati.
 - Cartella progetto: `{{PROJECTS_ROOT}}\<nome progetto Resolve>`. Se non esiste, chiedi.
 - Export: `<progetto>\{{RENDER_SUBFOLDER}}\<nome timeline>.mp4`. Controlla nelle impostazioni del preset se crea già da solo la sottocartella: in quel caso come TargetDir passa la radice del progetto.
 - SRT: accanto all'export, `<nome timeline>.srt` e `<nome timeline>.en.srt`.
-- File di lavoro: `<progetto>\WhisperX\` (JSON di WhisperX, `correzioni.json`, `whisperx.log`). Niente file sparsi nella radice del progetto.
+- File di lavoro: `<progetto>\WhisperX\` (JSON di WhisperX, `correzioni.json`, `whisperx.log`, sottocartella `raw\` con la trascrizione non ancora allineata). Niente file sparsi nella radice del progetto.
 - Script: `pubblicazione.py` in `{{MODULES_DIR}}`, da lanciare con il Python del venv (`{{WHISPERX_BIN_DIR}}\python`). Quando lo lanci da `subprocess` usa `PYTHONIOENCODING=utf-8` e decodifica a mano stdout e stderr. Modalità:
   - `testo <json>`: segmenti `[mm:ss.s] testo` più la durata. È l'unica lettura completa da portare in contesto.
   - `parole <json> <da_sec> <a_sec>`: parole con i tempi (`parola@sec`) in un intervallo. Serve per costruire le correzioni.
   - `srt <json> <correzioni.json> <out.srt>`: SRT finale. Stampa il numero di sottotitoli, `non_trovate` e `max_line`.
 - Non leggere mai in contesto il JSON completo con i tempi per parola: è molto più pesante della modalità `testo`.
 
-**Controllo modulo.** Se `pubblicazione.py` non esiste in `{{MODULES_DIR}}`, copialo da `scripts/pubblicazione.py` di questa skill con `run_script_unsafe` (compresso zlib+base64) e verificalo con `compile()`.
+**Controllo moduli.** Se in `{{MODULES_DIR}}` mancano `pubblicazione.py` o `wx_align.py` (o `wx_align.py` non ha `VERSION == "1.0"`), copiali da `scripts/` di questa skill con `run_script_unsafe` (compressi zlib+base64) e verificali con `compile()`.
 
 ## All'avvio
 
@@ -73,13 +73,15 @@ Fai il polling con `GetRenderJobStatus` dentro chiamate da meno di 60 s. A fine 
 
 ## 2. Trascrizione
 
-`whisperx <export> --model large-v3 --language {{LANGUAGE}} --compute_type {{COMPUTE_TYPE}} --batch_size 16 --output_format json --output_dir <progetto>\WhisperX`
+`{{WHISPERX_BIN_DIR}}\python {{MODULES_DIR}}\wx_align.py run <export> <progetto>\WhisperX\<nome timeline>.json --model large-v3 --language {{LANGUAGE}} --compute_type {{COMPUTE_TYPE}} --batch_size 16`
+
+`wx_align.py` lancia WhisperX senza allineamento, scrive cifre e simboli in lettere solo per l'allineamento ("455€" → "quattrocentocinquantacinque euro", per ora solo con l'italiano), estende la fine di ogni segmento fino al successivo (max 5 s) e poi riporta i tempi sui token originali in cifre. Il modello di allineamento conosce solo lettere: senza questo passaggio le parole vicine a prezzi e numeri escono schiacciate e i sottotitoli in anticipo. Il JSON in uscita ha lo stesso formato di quello di WhisperX, quindi `pubblicazione.py` lo legge senza modifiche. "455€" diventa due token, "455" e "euro" (utile per `no_break`, es. "30 euro").
 
 Aggiungi:
 - `--hotwords` con i nomi di prodotti e brand presi dallo script;
 - `--initial_prompt` con una frase di contesto sul video.
 
-Lancia in background con `Popen` dall'MCP di Resolve (su Windows `creationflags=0x8|0x200`), con ffmpeg nel PATH del processo e il log in `WhisperX\whisperx.log`. Aspetta che il processo sia terminato: il JSON compare già prima della fine dell'allineamento.
+Lancia in background con `Popen` dall'MCP di Resolve (su Windows `creationflags=0x8|0x200`), con ffmpeg e `{{WHISPERX_BIN_DIR}}` nel PATH del processo, `PYTHONIOENCODING=utf-8` e il log in `WhisperX\whisperx.log`. Il JSON finale viene scritto solo a fine allineamento: aspetta che il processo sia terminato e che nel log ci sia `ALIGN_DONE` con `"cifre_ripristinate": true`. Se è false (conteggio parole diverso, caso raro) i tempi sono giusti ma i numeri compaiono in lettere: correggili con le fix.
 
 ## 3. Correzioni
 

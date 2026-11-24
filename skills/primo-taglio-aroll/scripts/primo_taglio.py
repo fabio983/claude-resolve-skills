@@ -1,11 +1,15 @@
 # primo_taglio.py - pipeline "primo taglio A-Roll" per DaVinci Resolve (via MCP run_script_unsafe)
 # Uso: exec(open(PATH, encoding="utf-8").read(), globals()) poi chiamare le funzioni con `project`.
 # I valori {{...}} vengono sostituiti dalla skill quando copia il modulo sul computer.
-VERSION = "1.2"
+# 1.3: cifre convertite in parole prima dell'allineamento WhisperX (trascrizione e allineamento in due fasi),
+#      coda delle clip estesa oltre le pause brevi, modalita "traccia" per script non letti alla lettera,
+#      marker rossi solo su voce non trascritta e nel punto giusto, risoluzione timeline opzionale.
+VERSION = "1.3"
 import os, re, json, glob, math, wave, array, difflib, bisect, subprocess, time, shutil
 
 CFG = {
     "bin": r"{{WHISPERX_BIN_DIR}}",          # cartella che contiene l'eseguibile whisperx
+    "module": os.path.join(r"{{MODULES_DIR}}", "primo_taglio.py"),
     "workroot": os.path.join(os.path.expanduser("~"), "Documents", "Primo Taglio"),
     "fairlight_preset": "{{FAIRLIGHT_PRESET}}",   # vuoto = nessun preset
     "group": "{{COLOR_GROUP}}",
@@ -18,9 +22,65 @@ CFG = {
     "tail": 2,           # frame di coda dopo la voce
     "off_voice": -13.2,  # soglia voce = p75 livello clip + off_voice (dB)
     "off_sil": -15.2,    # soglia silenzio = p75 + off_sil (dB)
+    "red_voice_s": 1.5,  # marker rosso: almeno 1,5 s di voce non trascritta in una pausa >10 s
 }
 
 WIN = os.name == "nt"
+
+# ---------------- numeri in lettere (solo italiano) ----------------
+# Il modello di allineamento conosce solo lettere: cifre e simboli vanno scritti come si pronunciano.
+_U = ("zero uno due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici "
+      "quindici sedici diciassette diciotto diciannove").split()
+_T = {2: "venti", 3: "trenta", 4: "quaranta", 5: "cinquanta", 6: "sessanta", 7: "settanta",
+      8: "ottanta", 9: "novanta"}
+
+def _it99(n):
+    if n < 20:
+        return _U[n]
+    t, u = divmod(n, 10); w = _T[t]
+    if u in (1, 8):
+        w = w[:-1]
+    return w + (_U[u] if u else "")
+
+def _it999(n):
+    h, r = divmod(n, 100)
+    w = "" if h == 0 else ("cento" if h == 1 else _U[h] + "cento")
+    if r:
+        rw = _it99(r)
+        if h and rw.startswith("ott"):
+            w = w[:-1]
+        w += rw
+    return w or "zero"
+
+def _it_int(n):
+    if n < 1000:
+        return _it999(n)
+    if n < 10 ** 6:
+        k, r = divmod(n, 1000)
+        return ("mille" if k == 1 else _it999(k) + "mila") + (_it999(r) if r else "")
+    if n < 10 ** 9:
+        m, r = divmod(n, 10 ** 6)
+        return ("un milione" if m == 1 else _it999(m) + " milioni") + (" " + _it_int(r) if r else "")
+    return " ".join(_U[int(c)] for c in str(n))
+
+def _num_it(s):
+    """Cifre e simboli in parole italiane, come vengono pronunciati: il modello di allineamento
+    conosce solo lettere, quindi '455€' deve diventare 'quattrocentocinquantacinque euro'."""
+    s = re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", "", s)          # 1.000 -> 1000
+    def rep(m):
+        a, dec = m.group(1), m.group(2)
+        w = _it_int(int(a)) if not (len(a) > 1 and a.startswith("0")) else " ".join(_U[int(c)] for c in a)
+        if dec:
+            w += " virgola " + (" ".join(_U[int(c)] for c in dec) if dec.startswith("0") else _it_int(int(dec)))
+        return " " + w + " "
+    s = re.sub(r"(\d+)(?:,(\d+))?", rep, s)
+    s = s.replace("\u20ac", " euro ").replace("%", " per cento ").replace("\u00b0", " gradi ").replace("$", " dollari ")
+    s = re.sub(r"[ \t]+", " ", s)
+    s = re.sub(r" +([.,;:!?\u2026])", r"\1", s)
+    return s.strip()
+
+def _conv(s):
+    return _num_it(s) if CFG["language"].lower().startswith("it") else s
 
 # ---------------- utilita ----------------
 def _ffmpeg():
@@ -83,6 +143,7 @@ def _f2tc(fr, n):
     return "%02d:%02d:%02d:%02d" % (fr // (3600 * n), fr // (60 * n) % 60, fr // n % 60, fr % n)
 
 def _norm(s):
+    s = _conv(s)
     s = s.lower().replace("’", " ").replace("'", " ")
     s = re.sub(r"(\d)([a-z])", r"\1 \2", s)
     s = re.sub(r"[^\w\s]", " ", s)
@@ -233,19 +294,50 @@ def prepare(project, clips, script_text):
     return {"workdir": wd, "clip": [i["name"] for i in infos], "minutes": round(offset / fps / 60, 1),
             "p75_db": p75, "voice_db": job["voice_db"], "sil_db": job["sil_db"]}
 
-# ---------------- step 2: WhisperX ----------------
+# ---------------- step 2: WhisperX (trascrizione, numeri in lettere, allineamento) ----------------
+_DRIVER = '''import sys
+exec(open(sys.argv[1], encoding="utf-8").read(), globals())
+_wx_pipeline(sys.argv[2], sys.argv[3])
+print("ALIGN_DONE", flush=True)
+'''
+
+def _wx_pipeline(wav, out):
+    """Gira nel Python del venv WhisperX (processo in background): trascrizione senza allineamento,
+    conversione delle cifre in parole (italiano), allineamento con il modello della lingua."""
+    raw = os.path.join(out, "raw"); os.makedirs(raw, exist_ok=True)
+    r = subprocess.run([_whisperx_exe(), wav, "--model", CFG["model"], "--language", CFG["language"],
+                        "--compute_type", CFG["compute_type"], "--batch_size", CFG["batch_size"],
+                        "--no_align", "--output_format", "json", "--output_dir", raw])
+    if r.returncode:
+        raise RuntimeError("whisperx terminato con codice %d" % r.returncode)
+    d = json.load(open(os.path.join(raw, os.path.splitext(os.path.basename(wav))[0] + ".json"), encoding="utf-8"))
+    segs = [{"start": s["start"], "end": s["end"], "text": " " + _conv(s["text"])}
+            for s in d["segments"] if s.get("text", "").strip()]
+    print("Allineamento di %d segmenti" % len(segs), flush=True)
+    import whisperx, torch
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model, meta = whisperx.load_align_model(language_code=CFG["language"], device=device)
+    audio = whisperx.load_audio(wav)
+    res = whisperx.align(segs, model, meta, audio, device, return_char_alignments=False)
+    tmp = os.path.join(out, "audio.json.tmp")
+    json.dump({"segments": res["segments"], "language": CFG["language"]}, open(tmp, "w", encoding="utf-8"),
+              ensure_ascii=False, default=float)
+    os.replace(tmp, os.path.join(out, "audio.json"))
+
 def start_whisperx(project):
     wd = _wd(project); out = os.path.join(wd, "whisperx"); os.makedirs(out, exist_ok=True)
-    jf = os.path.join(out, "audio.json")
-    if os.path.exists(jf):
-        os.remove(jf)
+    for f in (os.path.join(out, "audio.json"), os.path.join(out, "raw", "audio.json")):
+        if os.path.exists(f):
+            os.remove(f)
+    drv = os.path.join(out, "run_pipeline.py")
+    open(drv, "w", encoding="utf-8").write(_DRIVER)
     ff = _ffmpeg(); envv = dict(os.environ)
     envv["PATH"] = (os.path.dirname(ff) + os.pathsep if ff else "") + CFG["bin"] + os.pathsep + envv.get("PATH", "")
     envv["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
+    envv["PYTHONIOENCODING"] = "utf-8"
     log = open(os.path.join(out, "run.log"), "w", encoding="utf-8")
-    pr = _popen([_whisperx_exe(), os.path.join(wd, "audio.wav"),
-                 "--model", CFG["model"], "--language", CFG["language"], "--compute_type", CFG["compute_type"],
-                 "--batch_size", CFG["batch_size"], "--output_format", "json", "--output_dir", out], log, envv)
+    py = os.path.join(CFG["bin"], "python.exe" if WIN else "python")
+    pr = _popen([py, drv, CFG["module"], os.path.join(wd, "audio.wav"), out], log, envv)
     return {"pid": pr.pid}
 
 def whisperx_status(project, wait=50):
@@ -324,10 +416,13 @@ def apply_transcription(project):
     return res
 
 # ---------------- step 3: decisioni sulle take ----------------
-def _decide(W, stoks, ends):
+def _decide(W, stoks, ends, traccia=False):
+    """traccia=True: lo script e' solo una traccia (parlato non letto alla lettera), soglie di
+    completezza piu' basse per tenere come alternative anche le letture improvvisate."""
     takes = []; cur = [0]
     for i in range(1, len(W)):
-        if W[i]["a"] - W[i - 1]["b"] >= 10:
+        # nuova take dopo una pausa >= 10 frame o dopo una parola interrotta ("...")
+        if W[i]["a"] - W[i - 1]["b"] >= 10 or W[i - 1]["t"].endswith(("...", "\u2026")):
             takes.append(cur); cur = [i]
         else:
             cur.append(i)
@@ -368,12 +463,16 @@ def _decide(W, stoks, ends):
         fluent = len(m) / max(1, len(seg))
         covered = len(set(x for x in m if s <= x <= top)) / span
         last_txt = W[seg[-1]]["t"]
-        truncated = last_txt.endswith("...") or last_txt.endswith("…")
+        truncated = last_txt.endswith("...") or last_txt.endswith("\u2026")
+        if traccia:
+            near_end = any(0 <= e - top <= 3 for e in ends)
+            return near_end and not truncated and fluent >= 0.5 and covered >= 0.6
         return (top in ends) and not truncated and fluent >= 0.8 and covered >= 0.9
 
-    kept = []; locked = set(); alts = []; maxs = -1
+    min_ratio = 0.25 if traccia else 0.35
+    kept = []; locked = set(); segs = []; maxs = -1
     for ti, tk in enumerate(takes):
-        if ratio[ti] < 0.35:
+        if ratio[ti] < min_ratio:
             continue
         for i in tk:
             s = sidx[i]
@@ -388,9 +487,14 @@ def _decide(W, stoks, ends):
                         while k > 0 and kept[k - 1] not in locked and \
                                 (sidx[kept[k - 1]] is None or sidx[kept[k - 1]] >= s):
                             k -= 1
+                        # le parole non riconosciute in coda alla stessa take della frase precedente
+                        # (es. "brevissimo sul canale") restano a quella frase
+                        while k < len(kept) and k > 0 and sidx[kept[k]] is None and \
+                                takeof[kept[k]] == takeof[kept[k - 1]]:
+                            k += 1
                         seg = kept[k:]
                         if seg and complete(seg, s):
-                            locked.update(seg); alts.append((seg[0], seg[-1], i))
+                            locked.update(seg); segs.append((seg[0], seg[-1], s))
                         else:
                             kept = kept[:k]
                         mm = [sidx[x] for x in kept if sidx[x] is not None and x not in locked]
@@ -403,7 +507,7 @@ def _decide(W, stoks, ends):
 
     keptset = set(kept); order = sorted(keptset); garbage = []
     def latin(x):
-        return all(ord(ch) < 0x250 or ch == "€" for ch in x)
+        return all(ord(ch) < 0x250 or ch == "\u20ac" for ch in x)
     def tm(a, b):
         return a == b or b.startswith(a) or (len(a) > 3 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.75)
     for tk in takes:
@@ -429,26 +533,48 @@ def _decide(W, stoks, ends):
             continue
         if sum(1 for x in toks if any(tm(x, y) for y in stoks[pp + 1:nn])) / len(toks) >= 0.5:
             keptset.update(tk)
+    # letture interrotte ("...") la cui parte di script viene riletta piu' avanti: via
+    for tk in takes:
+        run = [i for i in tk if i in keptset and i not in locked]
+        if not run or not W[run[-1]]["t"].endswith(("...", "\u2026")):
+            continue
+        m = set(sidx[i] for i in run if sidx[i] is not None)
+        if not m:
+            if len(run) <= 6:
+                keptset.difference_update(run)
+            continue
+        later = set(sidx[j] for j in keptset if j > run[-1] and sidx[j] is not None)
+        if m <= later:
+            keptset.difference_update(run)
+    # take B = prima parola tenuta dopo la take A che riparte dallo stesso punto dello script
+    order = sorted(keptset); pairs = []
+    for fa, la, s in segs:
+        b = next((j for j in order if j > la and j not in range(fa, la + 1) and sidx[j] is not None
+                  and s <= sidx[j] <= s + 3), None)
+        pairs.append((fa, la, b))
     # al massimo due take per la stessa frase: in una catena A->B->C si scarta A
-    pruned = []
-    for a in alts:
-        nxt = next((x for x in alts if x[0] == a[2]), None)
-        if nxt is not None:
+    alts = []
+    for a in pairs:
+        if a[2] is None:
+            continue
+        if any(x[0] == a[2] for x in pairs if x[2] is not None):
             keptset.difference_update(range(a[0], a[1] + 1))
             continue
-        pruned.append(a)
-    alts = [a for a in pruned if a[0] in keptset and a[2] in keptset]
+        alts.append(a)
+    alts = [a for a in alts if a[0] in keptset and a[2] in keptset]
     covered = set(sidx[i] for i in keptset if sidx[i] is not None)
     return sorted(keptset), alts, garbage, round(len(covered) / len(stoks), 3)
 
 # ---------------- step 4: timeline ----------------
-def build_cut(project, timeline_name=None):
+def build_cut(project, timeline_name=None, traccia=False, res=None):
+    """traccia: script usato solo come traccia. res: (larghezza, altezza) della timeline, es. (1080, 1920)
+    per un reel; None = impostazioni di progetto."""
     job = _job(project); wd = _wd(project); nfr = job["frames"]; fps = job["fps"]
     env = json.load(open(os.path.join(wd, "env.json")))
     stoks, ends = _script_tokens(open(os.path.join(wd, "script.txt"), encoding="utf-8").read())
     W, _ = _words(project)
-    ks, alts, garbage, cov = _decide(W, stoks, ends)
-    SIL = job["sil_db"]
+    ks, alts, garbage, cov = _decide(W, stoks, ends, traccia)
+    SIL = job["sil_db"]; MP = CFG["maxpause"]
     def sil(f):
         return not (0 <= f < len(env)) or env[f] < SIL
     breaks = set(a[2] for a in alts) | set(a[0] for a in alts)
@@ -468,9 +594,18 @@ def build_cut(project, timeline_name=None):
             a -= 1
         while a < W[f]["b"] and sil(a):
             a += 1
+        # coda: prosegue anche oltre le pause brevi (<= maxpause) finche' c'e' voce prima di hi
         b = W[l]["b"]
-        while b < hi and not sil(b):
-            b += 1
+        while b < hi:
+            if not sil(b):
+                b += 1; continue
+            r = b
+            while r < hi and sil(r):
+                r += 1
+            if r < hi and r - b <= MP:
+                b = r
+            else:
+                break
         while b > a + 1 and sil(b - 1) and b > W[l]["a"]:
             b -= 1
         st = a; k = a
@@ -479,7 +614,7 @@ def build_cut(project, timeline_name=None):
                 r = k
                 while r < b and sil(r):
                     r += 1
-                if r - k > CFG["maxpause"]:
+                if r - k > MP:
                     R.append([max(lo, st - CFG["head"]), min(hi, k + CFG["tail"]), f]); st = r
                 k = r
             else:
@@ -518,6 +653,12 @@ def build_cut(project, timeline_name=None):
     if not tl:
         raise RuntimeError("CreateEmptyTimeline fallita (Resolve occupato in un'altra analisi?)")
     project.SetCurrentTimeline(tl)
+    res_ok = None
+    if res:
+        res_ok = all([tl.SetSetting("useCustomSettings", "1"),
+                      tl.SetSetting("timelineResolutionWidth", str(res[0])),
+                      tl.SetSetting("timelineResolutionHeight", str(res[1])),
+                      tl.SetSetting("timelineInputResMismatchBehavior", "scaleToCrop")])
     preset = CFG["fairlight_preset"].strip()
     preset_ok = project.ApplyFairlightPresetToCurrentTimeline(preset) if preset else None
     mp.AppendToTimeline(infos)
@@ -539,19 +680,28 @@ def build_cut(project, timeline_name=None):
                 return True
         return False
 
-    nred = 0; kset = set(ks)
+    nred = 0; kset = set(ks); VO = job["voice_db"]
     for g in garbage:
         nred += mark(g, "Red", "Da rivedere", "Trascrizione illeggibile: possibile parlato da recuperare")
+    # pausa >10 s a ridosso di materiale tenuto, ma con voce che WhisperX non ha trascritto
     for i in range(1, len(W)):
-        if W[i]["a"] - W[i - 1]["b"] >= 10 * fps and (i in kset or i - 1 in kset):
-            nred += mark(W[i - 1]["b"], "Red", "Da rivedere", "Pausa lunga >10s: controllare se manca parlato")
+        pk, ck = (i - 1) in kset, i in kset
+        if W[i]["a"] - W[i - 1]["b"] < 10 * fps or not (pk or ck):
+            continue
+        voiced = sum(1 for f in range(W[i - 1]["b"], W[i]["a"]) if 0 <= f < len(env) and env[f] >= VO)
+        if voiced < CFG["red_voice_s"] * fps:
+            continue
+        src = W[i - 1]["b"] - 1 if pk else W[i]["a"]
+        nred += mark(src, "Red", "Da rivedere",
+                     "Pausa >10s con %.1f s di voce non trascritta: controllare se manca parlato" % (voiced / fps))
     nyel = 0
     for gi, (fa, la, fb) in enumerate(alts, 1):
         txt = " ".join(w["t"] for w in W[fa:la + 1])[:120]
         nyel += mark(W[fa]["a"], "Yellow", "Take A #%d" % gi, "Take alternativa A: " + txt)
         nyel += mark(W[fb]["a"], "Yellow", "Take B #%d" % gi, "Take alternativa B (la successiva)")
     json.dump({"ranges": R, "alts": alts}, open(os.path.join(wd, "cut.json"), "w"))
-    return {"timeline": name, "preset": preset_ok, "clips": len(items), "sorgenti": len(job["clips"]),
+    return {"timeline": name, "preset": preset_ok, "risoluzione": res_ok, "traccia": traccia,
+            "clips": len(items), "sorgenti": len(job["clips"]),
             "durata_min": round((tl.GetEndFrame() - ts) / fps / 60, 2),
             "copertura_script": cov, "take_doppie": len(alts), "marker_rossi": nred, "marker_gialli": nyel}
 
