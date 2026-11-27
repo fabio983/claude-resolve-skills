@@ -1,6 +1,6 @@
 # Claude + DaVinci Resolve: le mie 4 skill
 
-Queste sono le quattro skill che uso ogni giorno con Claude e DaVinci Resolve, raccontate nel video [Claude + Resolve, due mesi dopo](LINK_AL_VIDEO).
+Queste sono le quattro skill che uso ogni giorno con Claude e DaVinci Resolve, raccontate nel video [DaVinci Resolve + Claude: le 4 skill che uso ogni giorno (e ve le regalo!)](https://youtu.be/F31zxoJ_aik).
 
 Nessuna di queste skill monta un video al posto vostro. Si occupano delle parti meccaniche del lavoro, prima e dopo il montaggio vero e proprio, e mi aiutano a spiegare meglio alcuni concetti con delle grafiche animate.
 
