@@ -3,7 +3,9 @@
 # I valori {{...}} vengono sostituiti dalla skill quando copia il modulo sul computer.
 # 1.3: trascrizione tramite wx_align.py (cifre allineate in lettere e poi ripristinate, segmenti estesi
 #      fino al successivo): niente piu' parole schiacciate vicino a prezzi e numeri.
-VERSION = "1.3"
+# 1.4: WAV cercato anche nelle sottocartelle (Resolve puo' creare una sottocartella di render),
+#      wx_align 1.1 (riparazione dei tratti allineati male), opzione chunk_size, riparazioni in whisperx_status.
+VERSION = "1.4"
 import os, re, json, glob, time, shutil, subprocess
 
 CFG = {
@@ -17,6 +19,7 @@ CFG = {
     "audio_preset": "{{AUDIO_RENDER_PRESET}}",     # preset di render solo audio creato in Resolve
     "voice_keyword": "{{VOICE_TRACK_KEYWORD}}",    # parola nel nome delle tracce audio del parlato
     "gap_close_ms": 300,
+    "chunk_size": None,   # None = 30 s di WhisperX (testo migliore); 15 solo come seconda passata se la riparazione fallisce
 }
 
 WIN = os.name == "nt"
@@ -85,7 +88,7 @@ def start_render(project, tl_name, keep_tracks=None):
     json.dump({"states": states, "keep": keep_tracks}, open(os.path.join(wd, "track_states.json"), "w"))
     for k in range(1, n + 1):
         tl.SetTrackEnable("audio", k, states[k] and k in keep_tracks)
-    for f in glob.glob(os.path.join(wd, "voce*.wav")):
+    for f in glob.glob(os.path.join(wd, "**", "voce*.wav"), recursive=True):
         os.remove(f)
     resolve.OpenPage("deliver")
     if not project.LoadRenderPreset(CFG["audio_preset"]):
@@ -131,7 +134,7 @@ def render_status(project, tl_name, wait=50):
         project.DeleteRenderJob(jid)
         resolve.OpenPage("edit")
         restored = _restore_tracks(project, tl_name)
-        wavs = glob.glob(os.path.join(wd, "voce*.wav"))
+        wavs = glob.glob(os.path.join(wd, "**", "voce*.wav"), recursive=True)
         if s.get("JobStatus") == "Complete" and wavs:
             if wavs[0] != os.path.join(wd, "voce.wav"):
                 shutil.move(wavs[0], os.path.join(wd, "voce.wav"))
@@ -140,7 +143,7 @@ def render_status(project, tl_name, wait=50):
     return {"done": False, "status": s}
 
 # ---------------- step 2: WhisperX ----------------
-def start_whisperx(project, tl_name, hotwords=None, prompt=None):
+def start_whisperx(project, tl_name, hotwords=None, prompt=None, chunk_size=None):
     """hotwords: elenco di nomi del tema (prodotti, brand, persone) da suggerire al modello.
     Trascrizione e allineamento passano da wx_align.py (cifre allineate correttamente)."""
     wd = _wd(project, tl_name); out = os.path.join(wd, "whisperx"); os.makedirs(out, exist_ok=True)
@@ -160,6 +163,9 @@ def start_whisperx(project, tl_name, hotwords=None, prompt=None):
         cmd += ["--hotwords", ", ".join(hotwords)]
     if prompt:
         cmd += ["--initial_prompt", prompt]
+    cs = chunk_size or CFG.get("chunk_size")
+    if cs:
+        cmd += ["--chunk_size", str(cs)]
     log = open(os.path.join(out, "run.log"), "w", encoding="utf-8")
     pr = _popen(cmd, log, envv)
     return {"pid": pr.pid}
@@ -172,7 +178,9 @@ def whisperx_status(project, tl_name, wait=50):
             try:
                 d = json.load(open(jf, encoding="utf-8"))
                 if any("start" in w for s in d.get("segments", []) for w in s.get("words", [])):
-                    return {"done": True, "cifre_ripristinate": d.get("wx_align", {}).get("cifre_ripristinate")}
+                    wa = d.get("wx_align", {})
+                    return {"done": True, "cifre_ripristinate": wa.get("cifre_ripristinate"),
+                            "riparazioni": wa.get("riparazioni")}
             except Exception:
                 pass
         log = open(os.path.join(out, "run.log"), encoding="utf-8", errors="replace").read()

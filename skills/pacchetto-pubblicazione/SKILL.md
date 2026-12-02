@@ -47,7 +47,7 @@ Non chiedere di nuovo valori già impostati.
   - `srt <json> <correzioni.json> <out.srt>`: SRT finale. Stampa il numero di sottotitoli, `non_trovate` e `max_line`.
 - Non leggere mai in contesto il JSON completo con i tempi per parola: è molto più pesante della modalità `testo`.
 
-**Controllo moduli.** Se in `{{MODULES_DIR}}` mancano `pubblicazione.py` o `wx_align.py` (o `wx_align.py` non ha `VERSION == "1.0"`), copiali da `scripts/` di questa skill con `run_script_unsafe` (compressi zlib+base64) e verificali con `compile()`.
+**Controllo moduli.** Se in `{{MODULES_DIR}}` mancano `pubblicazione.py` o `wx_align.py` (o `wx_align.py` non ha `VERSION == "1.1"`), copiali da `scripts/` di questa skill con `run_script_unsafe` (compressi zlib+base64) e verificali con `compile()`.
 
 ## All'avvio
 
