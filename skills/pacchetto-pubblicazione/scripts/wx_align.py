@@ -137,7 +137,7 @@ def _repair(segments, model, meta, audio, device, thr=0.3, minrun=3, stretch=1.2
             new.append((tm[0]["start"], tm[-1]["end"], min(x.get("score", 0) for x in tm)) if tm else None)
         old_m = sum(sc(w) for w in W[a:b]) / (b - a)
         new_m = sum(x[2] if x else 0 for x in new) / (b - a)
-        ok = new_m > old_m + 0.1
+        ok = bool(new_m > old_m + 0.1)   # gli score possono essere numpy: bool() per il JSON
         if ok:
             for w, x in zip(W[a:b], new):
                 if x:
@@ -228,4 +228,4 @@ if __name__ == "__main__":
         info = realign(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
         raise SystemExit("modalita sconosciuta: " + mode)
-    print("ALIGN_DONE " + json.dumps(info), flush=True)
+    print("ALIGN_DONE " + json.dumps(info, default=float), flush=True)
