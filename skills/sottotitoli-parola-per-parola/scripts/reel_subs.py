@@ -5,13 +5,17 @@
 #      fino al successivo): niente piu' parole schiacciate vicino a prezzi e numeri.
 # 1.4: WAV cercato anche nelle sottocartelle (Resolve puo' creare una sottocartella di render),
 #      wx_align 1.1 (riparazione dei tratti allineati male), opzione chunk_size, riparazioni in whisperx_status.
-VERSION = "1.4"
+# 1.5: file temporanei (WAV, JSON WhisperX, backup sottotitoli) nella cartella del progetto, in
+#      <cartella del primo clip video>/_temp/<timeline>; Documenti solo come ripiego se la timeline
+#      non ha clip video con un percorso.
+VERSION = "1.5"
 import os, re, json, glob, time, shutil, subprocess
 
 CFG = {
     "bin": r"{{WHISPERX_BIN_DIR}}",          # cartella che contiene l'eseguibile whisperx
     "wx_align": os.path.join(r"{{MODULES_DIR}}", "wx_align.py"),
-    "workroot": os.path.join(os.path.expanduser("~"), "Documents", "Sottotitoli Reel"),
+    "workroot": os.path.join(os.path.expanduser("~"), "Documents", "Sottotitoli Reel"),  # solo ripiego
+    "temp_dir": "_temp",
     "model": "large-v3",
     "language": "{{LANGUAGE}}",
     "compute_type": "{{COMPUTE_TYPE}}",
@@ -54,8 +58,22 @@ def _popen(cmd, log, env):
 def _safe(s):
     return re.sub(r'[<>:"/\\|?*]', "_", s)
 
+def _clip_dir(tl):
+    """Cartella del primo clip video della timeline (cartella del progetto), oppure None."""
+    for k in range(1, tl.GetTrackCount("video") + 1):
+        its = tl.GetItemListInTrack("video", k) or []
+        mpi = its[0].GetMediaPoolItem() if its else None
+        fp = mpi.GetClipProperty("File Path") if mpi else ""
+        if fp:
+            return os.path.dirname(fp)
+    return None
+
 def _wd(project, tl_name):
-    d = os.path.join(CFG["workroot"], _safe(project.GetName()), _safe(tl_name))
+    cd = _clip_dir(_tl(project, tl_name))
+    if cd:
+        d = os.path.join(cd, CFG["temp_dir"], _safe(tl_name))
+    else:
+        d = os.path.join(CFG["workroot"], _safe(project.GetName()), _safe(tl_name))
     os.makedirs(d, exist_ok=True)
     return d
 
@@ -284,13 +302,7 @@ def build_srt(project, tl_name, tema, cfg=None, dest_dir=None):
             e = min(e, n) if n > s else e
         cues.append([" ".join(x[0] for x in c), s, max(e, s + 40)])
     if dest_dir is None:
-        dest_dir = wd
-        for k in range(1, tl.GetTrackCount("video") + 1):
-            its = tl.GetItemListInTrack("video", k) or []
-            mpi = its[0].GetMediaPoolItem() if its else None
-            fp = mpi.GetClipProperty("File Path") if mpi else ""
-            if fp:
-                dest_dir = os.path.dirname(fp); break
+        dest_dir = _clip_dir(tl) or wd
     path = os.path.join(dest_dir, "%s_parola.srt" % _safe(tema))
     srt = "\n".join("%d\n%s --> %s\n<b>%s</b>\n" % (i + 1, _ms2t(s), _ms2t(e), t) for i, (t, s, e) in enumerate(cues))
     open(path, "w", encoding="utf-8").write(srt)
