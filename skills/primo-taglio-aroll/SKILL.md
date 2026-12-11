@@ -33,6 +33,7 @@ Non chiedere di nuovo valori già impostati.
 | COMPUTE_TYPE | `float16` con GPU NVIDIA, `int8` se WhisperX gira su CPU | `float16` | `{{COMPUTE_TYPE}}` |
 | FAIRLIGHT_PRESET | Nome del preset Fairlight da applicare alla timeline; vuoto se non ne usi uno | `Studio 2026` | `{{FAIRLIGHT_PRESET}}` |
 | COLOR_GROUP | Nome del color group in cui mettere le clip di parlato | `A-Roll` | `{{COLOR_GROUP}}` |
+| PROJECTS_ROOT | Cartella che contiene le cartelle dei progetti video. I file di lavoro vanno in `<progetto>\_temp\Primo taglio`; vuoto = cartella Documenti | `D:\Progetti Video` | `{{PROJECTS_ROOT}}` |
 | SCRIPT_SOURCE | Dove tieni gli script dei video | `Notion (calendario editoriale)`, `Google Docs`, `incollato in chat` | `{{SCRIPT_SOURCE}}` |
 
 ## Prerequisiti
@@ -53,7 +54,7 @@ exec(open(os.path.join(r"{{MODULES_DIR}}", "primo_taglio.py"), encoding="utf-8")
 ```
 Le chiamate hanno un timeout massimo di 60 s: per questo WhisperX gira in background e si interroga con `whisperx_status`.
 
-**0. Controllo modulo.** Verifica che `primo_taglio.py` esista in `{{MODULES_DIR}}` e che `VERSION == "1.3"`, e che esista l'eseguibile di WhisperX in `{{WHISPERX_BIN_DIR}}`. Se il modulo manca o la versione è diversa: leggi `scripts/primo_taglio.py` di questa skill, sostituisci i segnaposto con i valori della configurazione, scrivilo sul computer in UTF-8 con una `run_script_unsafe` (passalo compresso zlib+base64 per evitare problemi di escape) e verificalo con `compile()`.
+**0. Controllo modulo.** Verifica che `primo_taglio.py` esista in `{{MODULES_DIR}}` e che `VERSION == "1.4"`, e che esista l'eseguibile di WhisperX in `{{WHISPERX_BIN_DIR}}`. Se il modulo manca o la versione è diversa: leggi `scripts/primo_taglio.py` di questa skill, sostituisci i segnaposto con i valori della configurazione, scrivilo sul computer in UTF-8 con una `run_script_unsafe` (passalo compresso zlib+base64 per evitare problemi di escape) e verificalo con `compile()`.
 
 **1. Candidati e preparazione** (una chiamata):
 ```python

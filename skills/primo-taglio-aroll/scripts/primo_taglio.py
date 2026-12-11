@@ -4,13 +4,18 @@
 # 1.3: cifre convertite in parole prima dell'allineamento WhisperX (trascrizione e allineamento in due fasi),
 #      coda delle clip estesa oltre le pause brevi, modalita "traccia" per script non letti alla lettera,
 #      marker rossi solo su voce non trascritta e nel punto giusto, risoluzione timeline opzionale.
-VERSION = "1.3"
+# 1.4: file di lavoro (job, WAV, trascrizione) nella cartella del progetto, in <progetto>/_temp/Primo taglio,
+#      dove <progetto> e' la cartella sotto projects_root che contiene i file del media pool. Documenti solo
+#      come ripiego (o se un lavoro iniziato con la 1.3 e' ancora li').
+VERSION = "1.4"
 import os, re, json, glob, math, wave, array, difflib, bisect, subprocess, time, shutil
 
 CFG = {
     "bin": r"{{WHISPERX_BIN_DIR}}",          # cartella che contiene l'eseguibile whisperx
     "module": os.path.join(r"{{MODULES_DIR}}", "primo_taglio.py"),
-    "workroot": os.path.join(os.path.expanduser("~"), "Documents", "Primo Taglio"),
+    "workroot": os.path.join(os.path.expanduser("~"), "Documents", "Primo Taglio"),  # solo ripiego
+    "projects_root": r"{{PROJECTS_ROOT}}",   # cartella che contiene le cartelle dei progetti video; vuoto = Documenti
+    "temp_dir": "_temp",
     "fairlight_preset": "{{FAIRLIGHT_PRESET}}",   # vuoto = nessun preset
     "group": "{{COLOR_GROUP}}",
     "model": "large-v3",
@@ -99,8 +104,25 @@ def _popen(cmd, log, env):
     kw = {"creationflags": 0x8 | 0x200} if WIN else {"start_new_session": True}
     return subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, **kw)
 
+def _proj_dir(project):
+    """Cartella del progetto: la sottocartella di projects_root che contiene i file del media pool."""
+    root = CFG.get("projects_root") or ""
+    if not root or "{{" in root:
+        return None
+    rn = os.path.normcase(os.path.normpath(root))
+    for _, c in _iter_clips(project.GetMediaPool().GetRootFolder()):
+        fp = c.GetClipProperty("File Path") or ""
+        if fp and os.path.normcase(os.path.normpath(fp)).startswith(rn + os.sep):
+            return os.path.join(root, os.path.relpath(os.path.normpath(fp), os.path.normpath(root)).split(os.sep)[0])
+    return None
+
 def _wd(project):
-    d = os.path.join(CFG["workroot"], re.sub(r'[<>:"/\\|?*]', "_", project.GetName()))
+    old = os.path.join(CFG["workroot"], re.sub(r'[<>:"/\\|?*]', "_", project.GetName()))
+    pd = _proj_dir(project)
+    if pd and not os.path.exists(os.path.join(old, "job.json")):
+        d = os.path.join(pd, CFG["temp_dir"], "Primo taglio")
+    else:
+        d = old
     os.makedirs(d, exist_ok=True)
     return d
 
