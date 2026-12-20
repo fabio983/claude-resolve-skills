@@ -1,6 +1,6 @@
 ---
 name: pacchetto-pubblicazione
-description: "Chiusura di un progetto DaVinci Resolve: render finale con il preset dell'utente via MCP, trascrizione WhisperX dell'export, SRT corretto per YouTube, SRT tradotto in inglese e capitoli in chat. Specchio di primo-taglio-aroll."
+description: "Chiusura di un progetto DaVinci Resolve: render finale con il preset dell'utente via MCP, trascrizione WhisperX dell'export, SRT corretto per YouTube, SRT tradotto in inglese, e in chat capitoli, 5 titoli, descrizione SEO con link e disclosure sponsor, tag. Specchio di primo-taglio-aroll."
 ---
 
 # Pacchetto di pubblicazione
@@ -11,9 +11,8 @@ Cosa consegna:
 - l'export finale nella cartella di render del progetto;
 - l'SRT corretto per YouTube accanto all'export;
 - l'SRT in inglese, tradotto dall'italiano corretto (se la lingua del video è diversa, traduci dalla lingua del video; se l'utente non vuole la traduzione, salta il passo 5);
-- la proposta di capitoli **in chat**, pronta da copiare (nessun file).
-
-Descrizione, link e righe di sponsorizzazione li gestisce l'utente: non generarli.
+- la proposta di capitoli **in chat**, pronta da copiare (nessun file);
+- **in chat**, pronti da copiare: 5 titoli, la descrizione (parte visibile per la SEO, link, disclosure sponsor) e i tag per YouTube Studio.
 
 ## Configurazione (prima esecuzione)
 
@@ -34,6 +33,9 @@ Non chiedere di nuovo valori già impostati.
 | RENDER_PRESET | Nome del preset di render di Resolve per l'export finale | `YouTube Export` | `{{RENDER_PRESET}}` |
 | RENDER_SUBFOLDER | Sottocartella del progetto in cui finisce l'export (vuoto se l'export va nella radice del progetto) | `Rendering` | `{{RENDER_SUBFOLDER}}` |
 | SCRIPT_SOURCE | Dove tieni gli script dei video | `Notion`, `Google Docs`, `incollato in chat` | `{{SCRIPT_SOURCE}}` |
+| TITLE_MAX_CHARS | Lunghezza massima dei titoli, per vederli interi nella home di YouTube | `65` | `{{TITLE_MAX_CHARS}}` |
+| SPONSOR_LINE_FULL | Riga di disclosure per i video sponsorizzati per intero (`BRAND` viene sostituito col nome dello sponsor) | `Video sponsorizzato da BRAND #ADV` | `{{SPONSOR_LINE_FULL}}` |
+| SPONSOR_LINE_MENTION | Riga di disclosure per i video con un segmento sponsorizzato | `Questo video contiene un segmento sponsorizzato da BRAND` | `{{SPONSOR_LINE_MENTION}}` |
 
 ## Percorsi e convenzioni
 
@@ -54,7 +56,9 @@ Non chiedere di nuovo valori già impostati.
 Chiedi in un solo messaggio, saltando quello che l'utente ha già detto:
 1. lo script del video (fonte: `{{SCRIPT_SOURCE}}`);
 2. indicazioni particolari per i capitoli (titoli, punti di inizio, sezione sponsor);
-3. se va rifatto il render o si parte da un export esistente.
+3. se va rifatto il render o si parte da un export esistente;
+4. se il video è sponsorizzato: brand, se è sponsorizzato per intero o contiene un segmento, i link dello sponsor (con eventuali codici sconto) e se c'è un brief o richieste particolari dello sponsor per titolo, descrizione o tag;
+5. i link dei prodotti e servizi citati nel video, se lo script rimanda alla descrizione.
 
 Verifica con `run_script` progetto e timeline correnti e dichiara su quale timeline lavori.
 
@@ -131,6 +135,28 @@ Dove l'ordine delle parole in inglese non segue quello originale, ridistribuisci
 
 Glossario dell'utente (termini già decisi, da aggiornare quando l'utente corregge una traduzione):
 - (vuoto)
+
+## 6. Titoli, descrizione e tag (in chat)
+
+Base: lo script, se c'è; altrimenti la trascrizione corretta (modalità `testo`). Ognuno in un blocco di codice pronto da copiare.
+
+**Titoli.** Proponi 5 titoli:
+- segui le linee guida sui titoli dell'utente, se le ha date nel progetto o nella conversazione;
+- al massimo circa {{TITLE_MAX_CHARS}} caratteri, così si leggono interi nella home. Si supera solo con un motivo valido, per esempio il nome del prodotto in coda dopo ` | `: la parte prima del simbolo deve stare comunque nel limite e reggersi da sola;
+- angoli diversi tra loro (risultato concreto, problema e soluzione, un numero, curiosità), senza promettere quello che il video non mantiene;
+- accanto a ogni titolo il numero di caratteri e mezza riga sul perché; indica quello che preferisci.
+
+**Descrizione.** Nell'ordine:
+1. se il video è sponsorizzato, in cima i link dello sponsor, con la call to action e gli eventuali codici del brief;
+2. la parte visibile prima di "mostra altro": 2-3 righe nello stile del video e dell'utente, con la query principale nella prima frase, scritte per chi cerca il problema più che per chi conosce già il canale;
+3. i link dei prodotti e servizi a cui lo script o il parlato rimandano in descrizione. Usa solo link che l'utente ti ha dato; dove manca scrivi `[link]`, non inventarlo;
+4. in fondo, se il video è sponsorizzato, la riga di disclosure su una riga sua, separata da eventuali disclaimer sui link affiliati: `{{SPONSOR_LINE_FULL}}` per un video sponsorizzato per intero, `{{SPONSOR_LINE_MENTION}}` per un segmento, con il nome del brand al posto di `BRAND`.
+
+I capitoli restano nel loro blocco: l'utente li incolla dove preferisce.
+
+Applica il brief e le richieste dello sponsor, se ci sono. Se il video è sponsorizzato e all'avvio non hai saputo nulla del brief, chiedilo prima di scrivere la descrizione.
+
+**Tag.** 10-15 tag separati da virgole in una sola riga, sotto i 500 caratteri totali (limite di YouTube Studio): brand e modelli citati, la query principale e le sue varianti, l'argomento generale.
 
 ## Resoconto finale
 

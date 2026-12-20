@@ -8,7 +8,7 @@ Nessuna di queste skill monta un video al posto vostro. Si occupano delle parti 
 |---|---|
 | [`primo-taglio-aroll`](skills/primo-taglio-aroll) | A inizio progetto trascrive il parlato con WhisperX, lo confronta con lo script e crea in Resolve una timeline con il primo taglio: silenzi tolti, take incomplete scartate, take doppie segnate con marker, clip nel gruppo colore e audio normalizzato per YouTube. |
 | [`sottotitoli-parola-per-parola`](skills/sottotitoli-parola-per-parola) | Per reel e short: trascrive solo la traccia della voce, corregge gli errori di trascrizione e mette in timeline i sottotitoli una parola alla volta, a tempo con il parlato. |
-| [`pacchetto-pubblicazione`](skills/pacchetto-pubblicazione) | A fine progetto lancia l'export, trascrive il video finito e prepara i capitoli per YouTube e due file di sottotitoli corretti, in italiano e in inglese. |
+| [`pacchetto-pubblicazione`](skills/pacchetto-pubblicazione) | A fine progetto lancia l'export, trascrive il video finito e prepara due file di sottotitoli corretti, in italiano e in inglese. In chat propone capitoli, 5 titoli, la descrizione (con link e disclosure per i video sponsorizzati) e i tag da incollare in YouTube Studio. |
 | [`grafici-animati-hyperframes`](skills/grafici-animati-hyperframes) | Crea grafiche animate con HyperFrames nel vostro stile (font, colori, spazio per il picture in picture), le sincronizza con la voce, le renderizza e le inserisce in timeline. |
 
 ## Prima di iniziare: leggete qui
@@ -81,6 +81,7 @@ Alcuni valori che vi verranno chiesti:
 | Nome del preset Fairlight (facoltativo) | `Studio 2026` |
 | Nome del gruppo colore per il parlato | `A-Roll` |
 | Font e colori delle grafiche | `Bebas Neue`, `Montserrat`, `#1f6feb` |
+| Riga di disclosure per i video sponsorizzati | `Video sponsorizzato da BRAND #ADV` |
 
 L'elenco completo, con la spiegazione di ogni valore, è nella sezione "Configurazione" di ogni `SKILL.md`.
 
@@ -100,7 +101,7 @@ Qualche esempio delle richieste che faccio io:
 
 - **Primo taglio:** "Lancia il primo taglio sul progetto aperto in Resolve. Lo script è questo: [link o testo]."
 - **Sottotitoli:** "Sottotitoli parola per parola sulla timeline Reel verticale. Il reel parla di [tema]; ecco lo script: [testo]."
-- **Pacchetto di pubblicazione:** "Chiudi il progetto: export, sottotitoli e capitoli. Lo script è questo: [link]."
+- **Pacchetto di pubblicazione:** "Chiudi il progetto: export, sottotitoli, capitoli, titoli, descrizione e tag. Lo script è questo: [link]."
 - **Grafiche animate:** "Nella timeline aperta, da 6:44:09 a 6:54:16, vorrei un'animazione per illustrare questa frase: [testo]. Il contesto è [contesto]. Io sono in picture in picture in basso a destra. Prima di iniziare, se hai bisogno di qualcosa chiedi, e se hai una proposta diversa dalla mia dimmelo."
 
 Per le grafiche animate più siete precisi, migliore è il risultato: descrivete gli elementi, come si devono muovere, i testi e lo stile. L'ultima frase dell'esempio è importante: senza, Claude parte dritto con le sue assunzioni invece di confrontarsi con voi.
