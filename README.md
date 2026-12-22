@@ -7,7 +7,7 @@ Nessuna di queste skill monta un video al posto vostro. Si occupano delle parti 
 | Skill | Cosa fa |
 |---|---|
 | [`primo-taglio-aroll`](skills/primo-taglio-aroll) | A inizio progetto trascrive il parlato con WhisperX, lo confronta con lo script e crea in Resolve una timeline con il primo taglio: silenzi tolti, take incomplete scartate, take doppie segnate con marker, clip nel gruppo colore e audio normalizzato per YouTube. |
-| [`sottotitoli-parola-per-parola`](skills/sottotitoli-parola-per-parola) | Per reel e short: trascrive solo la traccia della voce, corregge gli errori di trascrizione e mette in timeline i sottotitoli una parola alla volta, a tempo con il parlato. |
+| [`sottotitoli-parola-per-parola`](skills/sottotitoli-parola-per-parola) | Per reel e short: trascrive solo la traccia della voce, corregge gli errori di trascrizione e mette in timeline i sottotitoli a tempo con il parlato. Due stili: frasi di 1-2 righe con la parola corrente evidenziata (titoli Text+ che si correggono dalla pagina Edit, è lo stile predefinito) oppure una parola alla volta. |
 | [`pacchetto-pubblicazione`](skills/pacchetto-pubblicazione) | A fine progetto lancia l'export, trascrive il video finito e prepara due file di sottotitoli corretti, in italiano e in inglese. In chat propone capitoli, 5 titoli, la descrizione (con link e disclosure per i video sponsorizzati) e i tag da incollare in YouTube Studio. |
 | [`grafici-animati-hyperframes`](skills/grafici-animati-hyperframes) | Crea grafiche animate con HyperFrames nel vostro stile (font, colori, spazio per il picture in picture), le sincronizza con la voce, le renderizza e le inserisce in timeline. |
 
@@ -80,6 +80,7 @@ Alcuni valori che vi verranno chiesti:
 | Nome del preset di render solo audio | `Audio Only` |
 | Nome del preset Fairlight (facoltativo) | `Studio 2026` |
 | Nome del gruppo colore per il parlato | `A-Roll` |
+| Font, dimensione, altezza e colore evidenziato dei sottotitoli | `Montserrat`, `Bold`, `0.15`, `0.351`, `#FFC000` |
 | Font e colori delle grafiche | `Bebas Neue`, `Montserrat`, `#1f6feb` |
 | Riga di disclosure per i video sponsorizzati | `Video sponsorizzato da BRAND #ADV` |
 
@@ -100,7 +101,7 @@ Alcune cose le dovete creare una volta voi in Resolve, perché le skill le richi
 Qualche esempio delle richieste che faccio io:
 
 - **Primo taglio:** "Lancia il primo taglio sul progetto aperto in Resolve. Lo script è questo: [link o testo]."
-- **Sottotitoli:** "Sottotitoli parola per parola sulla timeline Reel verticale. Il reel parla di [tema]; ecco lo script: [testo]."
+- **Sottotitoli:** "Metti i sottotitoli sulla timeline Reel verticale. Il reel parla di [tema]; ecco lo script: [testo]." Per lo stile a una parola alla volta: "Sottotitoli parola per parola sulla timeline Reel verticale."
 - **Pacchetto di pubblicazione:** "Chiudi il progetto: export, sottotitoli, capitoli, titoli, descrizione e tag. Lo script è questo: [link]."
 - **Grafiche animate:** "Nella timeline aperta, da 6:44:09 a 6:54:16, vorrei un'animazione per illustrare questa frase: [testo]. Il contesto è [contesto]. Io sono in picture in picture in basso a destra. Prima di iniziare, se hai bisogno di qualcosa chiedi, e se hai una proposta diversa dalla mia dimmelo."
 
@@ -111,7 +112,7 @@ Per le grafiche animate più siete precisi, migliore è il risultato: descrivete
 ```
 skills/
   primo-taglio-aroll/            SKILL.md + scripts/primo_taglio.py
-  sottotitoli-parola-per-parola/ SKILL.md + scripts/reel_subs.py, scripts/srt_parola.py, scripts/wx_align.py
+  sottotitoli-parola-per-parola/ SKILL.md + scripts/reel_subs.py, scripts/reel_titoli.py, scripts/srt_parola.py, scripts/wx_align.py
   pacchetto-pubblicazione/       SKILL.md + scripts/pubblicazione.py, scripts/wx_align.py
   grafici-animati-hyperframes/   SKILL.md + scripts/gen_barre_esempio.py, scripts/gen_reel_caps.py
 dist/                            uno ZIP per skill, pronto da caricare su Claude
