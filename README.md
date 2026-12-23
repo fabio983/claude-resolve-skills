@@ -82,8 +82,7 @@ Alcuni valori che vi verranno chiesti:
 | Nome del gruppo colore per il parlato | `A-Roll` |
 | Font, dimensione, altezza e colore evidenziato dei sottotitoli | `Montserrat`, `Bold`, `0.15`, `0.351`, `#FFC000` |
 | Font e colori delle grafiche | `Bebas Neue`, `Montserrat`, `#1f6feb` |
-| Indicazione in cima alla descrizione dei video sponsorizzati | `ADV BRAND` |
-| Dicitura esplicita subito sotto, nei video sponsorizzati per intero | `Video sponsorizzato da BRAND` |
+| Prima riga della descrizione nei video sponsorizzati | `ADV - Video sponsorizzato da BRAND` |
 
 L'elenco completo, con la spiegazione di ogni valore, è nella sezione "Configurazione" di ogni `SKILL.md`.
 

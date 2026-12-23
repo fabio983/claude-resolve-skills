@@ -34,9 +34,8 @@ Non chiedere di nuovo valori già impostati.
 | RENDER_SUBFOLDER | Sottocartella del progetto in cui finisce l'export (vuoto se l'export va nella radice del progetto) | `Rendering` | `{{RENDER_SUBFOLDER}}` |
 | SCRIPT_SOURCE | Dove tieni gli script dei video | `Notion`, `Google Docs`, `incollato in chat` | `{{SCRIPT_SOURCE}}` |
 | TITLE_MAX_CHARS | Lunghezza massima dei titoli, per vederli interi nella home di YouTube | `65` | `{{TITLE_MAX_CHARS}}` |
-| ADV_LINE_FULL | Prima riga della descrizione nei video sponsorizzati per intero (`BRAND` viene sostituito col nome dello sponsor) | `ADV BRAND` | `{{ADV_LINE_FULL}}` |
+| ADV_LINE_FULL | Prima riga della descrizione nei video sponsorizzati per intero (`BRAND` viene sostituito col nome dello sponsor) | `ADV - Video sponsorizzato da BRAND` | `{{ADV_LINE_FULL}}` |
 | ADV_LINE_MENTION | Prima riga della descrizione nei video con un segmento sponsorizzato: deve far capire che è sponsorizzata solo una parte | `ADV BRAND: questo video contiene un segmento sponsorizzato` | `{{ADV_LINE_MENTION}}` |
-| SPONSOR_LINE_FULL | Seconda riga della descrizione nei video sponsorizzati per intero, la dicitura esplicita | `Video sponsorizzato da BRAND` | `{{SPONSOR_LINE_FULL}}` |
 
 ## Percorsi e convenzioni
 
@@ -149,7 +148,7 @@ Base: lo script, se c'è; altrimenti la trascrizione corretta (modalità `testo`
 
 **Descrizione.** Nell'ordine:
 1. se il video è sponsorizzato, la disclosure apre la descrizione, prima di qualsiasi altro testo, con il nome del brand al posto di `BRAND`:
-   - video sponsorizzato per intero: `{{ADV_LINE_FULL}}` in prima riga e `{{SPONSOR_LINE_FULL}}` nella riga subito sotto;
+   - video sponsorizzato per intero: solo `{{ADV_LINE_FULL}}` in prima riga;
    - segmento sponsorizzato: solo `{{ADV_LINE_MENTION}}` in prima riga.
    Subito sotto i link dello sponsor, con la call to action e gli eventuali codici del brief. La disclosure non si ripete in fondo alla descrizione;
 2. la parte visibile prima di "mostra altro": 2-3 righe nello stile del video e dell'utente, con la query principale nella prima frase, scritte per chi cerca il problema più che per chi conosce già il canale;
