@@ -35,7 +35,7 @@ Non chiedere di nuovo valori già impostati.
 | SCRIPT_SOURCE | Dove tieni gli script dei video | `Notion`, `Google Docs`, `incollato in chat` | `{{SCRIPT_SOURCE}}` |
 | TITLE_MAX_CHARS | Lunghezza massima dei titoli, per vederli interi nella home di YouTube | `65` | `{{TITLE_MAX_CHARS}}` |
 | ADV_LINE_FULL | Prima riga della descrizione nei video sponsorizzati per intero (`BRAND` viene sostituito col nome dello sponsor) | `ADV - Video sponsorizzato da BRAND` | `{{ADV_LINE_FULL}}` |
-| ADV_LINE_MENTION | Prima riga della descrizione nei video con un segmento sponsorizzato: deve far capire che è sponsorizzata solo una parte | `ADV BRAND: questo video contiene un segmento sponsorizzato` | `{{ADV_LINE_MENTION}}` |
+| ADV_LINE_MENTION | Prima riga della descrizione nei video con un segmento sponsorizzato: deve far capire che è sponsorizzata solo una parte | `ADV - Questo video contiene un segmento sponsorizzato da BRAND` | `{{ADV_LINE_MENTION}}` |
 
 ## Percorsi e convenzioni
 
