@@ -34,8 +34,10 @@ Non chiedere di nuovo valori già impostati.
 | RENDER_SUBFOLDER | Sottocartella del progetto in cui finisce l'export (vuoto se l'export va nella radice del progetto) | `Rendering` | `{{RENDER_SUBFOLDER}}` |
 | SCRIPT_SOURCE | Dove tieni gli script dei video | `Notion`, `Google Docs`, `incollato in chat` | `{{SCRIPT_SOURCE}}` |
 | TITLE_MAX_CHARS | Lunghezza massima dei titoli, per vederli interi nella home di YouTube | `65` | `{{TITLE_MAX_CHARS}}` |
-| SPONSOR_LINE_FULL | Riga di disclosure per i video sponsorizzati per intero (`BRAND` viene sostituito col nome dello sponsor) | `Video sponsorizzato da BRAND #ADV` | `{{SPONSOR_LINE_FULL}}` |
-| SPONSOR_LINE_MENTION | Riga di disclosure per i video con un segmento sponsorizzato | `Questo video contiene un segmento sponsorizzato da BRAND` | `{{SPONSOR_LINE_MENTION}}` |
+| ADV_LINE_FULL | Prima riga della descrizione nei video sponsorizzati per intero (`BRAND` viene sostituito col nome dello sponsor) | `ADV BRAND` | `{{ADV_LINE_FULL}}` |
+| ADV_LINE_MENTION | Prima riga della descrizione nei video con un segmento sponsorizzato: deve far capire che è sponsorizzata solo una parte | `ADV BRAND: questo video contiene un segmento sponsorizzato` | `{{ADV_LINE_MENTION}}` |
+| SPONSOR_LINE_FULL | Riga di disclosure in fondo alla descrizione, video sponsorizzati per intero | `Video sponsorizzato da BRAND` | `{{SPONSOR_LINE_FULL}}` |
+| SPONSOR_LINE_MENTION | Riga di disclosure in fondo alla descrizione, video con un segmento sponsorizzato | `Questo video contiene un segmento sponsorizzato da BRAND` | `{{SPONSOR_LINE_MENTION}}` |
 
 ## Percorsi e convenzioni
 
@@ -147,10 +149,10 @@ Base: lo script, se c'è; altrimenti la trascrizione corretta (modalità `testo`
 - accanto a ogni titolo il numero di caratteri e mezza riga sul perché; indica quello che preferisci.
 
 **Descrizione.** Nell'ordine:
-1. se il video è sponsorizzato, in cima i link dello sponsor, con la call to action e gli eventuali codici del brief;
+1. se il video è sponsorizzato, la prima riga è l'indicazione ADV, prima di qualsiasi altro testo: `{{ADV_LINE_FULL}}` per un video sponsorizzato per intero, `{{ADV_LINE_MENTION}}` per un segmento. Subito sotto i link dello sponsor, con la call to action e gli eventuali codici del brief;
 2. la parte visibile prima di "mostra altro": 2-3 righe nello stile del video e dell'utente, con la query principale nella prima frase, scritte per chi cerca il problema più che per chi conosce già il canale;
 3. i link dei prodotti e servizi a cui lo script o il parlato rimandano in descrizione. Usa solo link che l'utente ti ha dato; dove manca scrivi `[link]`, non inventarlo;
-4. in fondo, se il video è sponsorizzato, la riga di disclosure su una riga sua, separata da eventuali disclaimer sui link affiliati: `{{SPONSOR_LINE_FULL}}` per un video sponsorizzato per intero, `{{SPONSOR_LINE_MENTION}}` per un segmento, con il nome del brand al posto di `BRAND`.
+4. in fondo, se il video è sponsorizzato, anche la riga di disclosure su una riga sua (la ripetizione con la prima riga è voluta), separata da eventuali disclaimer sui link affiliati: `{{SPONSOR_LINE_FULL}}` per un video sponsorizzato per intero, `{{SPONSOR_LINE_MENTION}}` per un segmento, con il nome del brand al posto di `BRAND`, qui e nella prima riga.
 
 I capitoli restano nel loro blocco: l'utente li incolla dove preferisce.
 
