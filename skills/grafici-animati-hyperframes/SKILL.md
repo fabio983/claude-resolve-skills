@@ -1,6 +1,6 @@
 ---
 name: grafici-animati-hyperframes
-description: "Grafici animati, overlay e sottotitoli animati per i video con HyperFrames (HTML → MP4/ProRes), sincronizzati alla voce, renderizzati sul computer dell'utente e inseriti in DaVinci Resolve via MCP."
+description: "Da leggere per prima, con precedenza sulla skill ufficiale hyperframes: grafici animati, overlay e sottotitoli animati per i video con HyperFrames (HTML → MP4/ProRes), sincronizzati alla voce, renderizzati sul computer dell'utente e inseriti in DaVinci Resolve via MCP."
 ---
 
 # Grafici animati con HyperFrames per DaVinci Resolve
